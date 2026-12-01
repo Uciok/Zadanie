@@ -1,0 +1,15 @@
+# Klucze
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Notatki zapisane przy uruchomieniu serwera poza Dockerem
+notes.json
+
+# macOS
+.DS_Store

@@ -49,10 +49,16 @@ ollama pull qwen2.5:7b
 Utwórz `.env` (polecenie nie nadpisze istniejącego pliku):
 
 ```bash
-[ -f .env ] || (umask 077; printf 'LITELLM_MASTER_KEY=sk-%s\nWEBUI_SECRET_KEY=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" > .env)
+[ -f .env ] || (umask 077; printf 'LITELLM_MASTER_KEY=sk-%s\nWEBUI_SECRET_KEY=%s\nMCP_AUTH_TOKEN=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env)
 ```
 
-Możesz też skopiować `.env.example` do `.env` i uzupełnić obie wartości ręcznie.
+Jeśli masz `.env` z wcześniejszej wersji projektu, dopisz tylko brakujący token:
+
+```bash
+grep -q '^MCP_AUTH_TOKEN=' .env || printf 'MCP_AUTH_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
+```
+
+Możesz też skopiować `.env.example` do `.env` i uzupełnić wszystkie wartości ręcznie.
 
 Nie publikuj pliku `.env`. W repozytorium pomija go `.gitignore`.
 
@@ -168,6 +174,28 @@ Po zmianach w plikach:
 | `Tool server data not found for mcp` w logach OpenWebUI | Czat używa starego ID narzędzia: odśwież stronę, zacznij nowy czat i włącz narzędzia ponownie |
 | Pusta lista narzędzi | Sprawdź `docker compose logs mcp-server`, potem `docker compose restart litellm` |
 
+## Serwer MCP: ustawienia i testy
+
+Ten sam `server.py` działa lokalnie i na Azure. Tryb wybierają zmienne środowiskowe:
+
+| Zmienna | Znaczenie | Gdy nie jest ustawiona |
+|---|---|---|
+| `AZURE_STORAGE_ACCOUNT_URL` | Adres konta Storage, np. `https://<konto>.blob.core.windows.net`. Notatki trafiają do bloba `notes/notes.json`, a serwer loguje się do Azure tożsamością zarządzaną | sprawdzana jest kolejna zmienna |
+| `AZURE_STORAGE_CONNECTION_STRING` | Wariant awaryjny: blob z kluczem konta zamiast tożsamości | notatki trafiają do pliku |
+| `NOTES_FILE` | Plik z notatkami | `notes.json` w bieżącym folderze |
+| `MCP_AUTH_TOKEN` | Token wymagany w nagłówku `Authorization: Bearer ...` | brak tokenu; na Azure serwer wtedy nie wystartuje |
+| `PORT` | Port serwera | `8000` |
+
+Przy starcie serwer wypisuje w logu wybrany tryb, np. `Dostęp: wymagany token` i `Notatki: blob <konto>/notes/notes.json`.
+
+Adres `GET /health` odpowiada `{"status":"ok"}` bez tokenu, a `/mcp` bez poprawnego tokenu odpowiada `401`.
+
+Testy (zapis notatek, równoczesne zapisy, błędy magazynu, token) uruchamia się w folderze `mcp-server` w środowisku z bibliotekami z `requirements.txt`:
+
+```bash
+cd mcp-server && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m unittest -v
+```
+
 ## Struktura projektu
 
 ```
@@ -178,9 +206,12 @@ Po zmianach w plikach:
 ├── docker-compose.yml     # OpenWebUI, LiteLLM, serwer MCP
 ├── litellm/
 │   └── config.yaml        # model i serwer MCP
-└── mcp-server/
-    ├── Dockerfile
-    └── server.py          # narzędzia FastMCP
+├── mcp-server/
+│   ├── Dockerfile
+│   ├── requirements.txt   # biblioteki (Docker i Azure)
+│   ├── server.py          # narzędzia FastMCP
+│   └── test_notes.py      # testy
+└── openspec/              # specyfikacje i plan zmian (OpenSpec)
 ```
 
 Obrazy LiteLLM (`main-stable`) i OpenWebUI (`main`) nie mają przypiętej wersji, więc po aktualizacji nazwy pól lub zachowanie mogą się zmienić.

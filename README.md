@@ -300,8 +300,14 @@ Pipeline loguje się jako tożsamość, której Azure ufa tylko dla gałęzi `ma
 GH_ID=$(az identity create -n id-zadanie-github -g $RG -l $LOCATION --tags projekt=zadanie-mcp --query principalId -o tsv)
 ```
 
+GitHub opisuje repozytorium w tokenie stałymi numerami konta i repozytorium (np. `repo:Uciok@84734904/Zadanie@1479213950`), więc zmiana nazwy repozytorium nie przenosi zaufania na inne. Odczytaj ten opis dla swojego repozytorium (zamień `Uciok/Zadanie`):
+
 ```bash
-az identity federated-credential create --identity-name id-zadanie-github -g $RG -n github-main --issuer https://token.actions.githubusercontent.com --subject repo:Uciok/Zadanie:ref:refs/heads/main --audiences api://AzureADTokenExchange
+SUBJECT_PREFIX=$(gh api repos/Uciok/Zadanie/actions/oidc/customization/sub -q .sub_claim_prefix)
+```
+
+```bash
+az identity federated-credential create --identity-name id-zadanie-github -g $RG -n github-main --issuer https://token.actions.githubusercontent.com --subject "${SUBJECT_PREFIX}:ref:refs/heads/main" --audiences api://AzureADTokenExchange
 ```
 
 ```bash

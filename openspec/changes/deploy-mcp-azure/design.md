@@ -72,7 +72,7 @@ FastMCP 4.2.6 ma gotowy `StaticTokenVerifier`, ale jego dokumentacja opisuje go 
 - Token: 32 losowe bajty (`openssl rand -hex 32`), zapisany w ustawieniach aplikacji w Azure i w lokalnym `.env` jako `MCP_AUTH_TOKEN`.
 
 ### 7. Logowanie GitHuba do Azure: tożsamość użytkownika z OIDC
-Tworzymy **user-assigned managed identity** `id-zadanie-github` z poświadczeniem federacyjnym dla `repo:Uciok/Zadanie:ref:refs/heads/main`. Dostaje ona rolę **Website Contributor** tylko na tej jednej Web App. Pipeline loguje się akcją `azure/login@v2` przez OIDC (`permissions: id-token: write`).
+Tworzymy **user-assigned managed identity** `id-zadanie-github` z poświadczeniem federacyjnym dla `repo:Uciok@84734904/Zadanie@1479213950:ref:refs/heads/main` (GitHub podaje w tokenie stałe numery konta i repozytorium; opis bez numerów, `repo:Uciok/Zadanie:...`, Azure odrzucił błędem AADSTS700213). Dostaje ona rolę **Website Contributor** tylko na tej jednej Web App. Pipeline loguje się akcją `azure/login@v2` przez OIDC (`permissions: id-token: write`).
 
 Identyfikatory (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`) zapisujemy jako **zmienne** repozytorium, a nie sekrety, bo nie są tajne. Bez poświadczenia federacyjnego nic nie pozwalają zrobić.
 

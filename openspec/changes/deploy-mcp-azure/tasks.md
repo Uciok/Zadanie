@@ -27,10 +27,10 @@
 
 ## 4. Pipeline GitHub Actions
 
-- [x] 4.1 Utworzyć tożsamość `id-zadanie-github` z poświadczeniem federacyjnym dla `repo:Uciok/Zadanie:ref:refs/heads/main` i rolą Website Contributor na Web App (albo w wariancie awaryjnym publish profile w sekrecie); sprawdzić `az identity federated-credential list`
+- [x] 4.1 Utworzyć tożsamość `id-zadanie-github` z poświadczeniem federacyjnym dla `repo:Uciok@84734904/Zadanie@1479213950:ref:refs/heads/main` i rolą Website Contributor na Web App (albo w wariancie awaryjnym publish profile w sekrecie); sprawdzić `az identity federated-credential list`
 - [x] 4.2 Ustawić zmienne repozytorium `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_WEBAPP_NAME` (`gh variable set`); sprawdzić `gh variable list`
 - [x] 4.3 Napisać `.github/workflows/deploy-mcp.yml` (wyzwalacze, test importu, logowanie OIDC, wdrożenie, sprawdzenie `/health` i 401, `concurrency`); sprawdzić składnię i opisać pipeline w README
-- [ ] 4.4 Wypchnąć zmiany na `main` i sprawdzić, że pipeline kończy się sukcesem (`gh run watch`), a `/health` na Azure zwraca 200
+- [x] 4.4 Wypchnąć zmiany na `main` i sprawdzić, że pipeline kończy się sukcesem (`gh run watch`), a `/health` na Azure zwraca 200
 - [ ] 4.5 Sprawdzić, że commit zmieniający tylko `README.md` nie uruchamia wdrożenia, a **Run workflow** uruchamia je ręcznie
 
 ## 5. Notatki na Azure

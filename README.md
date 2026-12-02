@@ -196,12 +196,158 @@ Testy (zapis notatek, równoczesne zapisy, błędy magazynu, token) uruchamia si
 cd mcp-server && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m unittest -v
 ```
 
+## Azure: zasoby dla serwera MCP
+
+Serwer MCP działa w Azure App Service, a notatki są w Azure Storage. Polecenia poniżej tworzą wszystkie zasoby od zera. Potrzebujesz [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) (`brew install azure-cli`), roli Owner w subskrypcji i pliku `.env` z `MCP_AUTH_TOKEN`.
+
+```bash
+az login
+```
+
+### 1. Nazwy
+
+Nazwy konta Storage i aplikacji muszą być unikalne w całym Azure, dlatego mają losową końcówkę. Wykonaj ten blok i wszystkie kolejne w tym samym oknie terminala:
+
+```bash
+SUFFIX=$(openssl rand -hex 3)
+RG=rg-zadanie-mcp
+LOCATION=polandcentral
+APP_LOCATION=swedencentral
+STORAGE=stzadaniemcp$SUFFIX
+PLAN=asp-zadanie-mcp
+APP=zadanie-mcp-$SUFFIX
+```
+
+Plan i aplikacja są w `swedencentral`, bo subskrypcja Free Trial nie może tworzyć darmowych planów F1 w `polandcentral`, `northeurope` ani `germanywestcentral`. Jeśli w innym oknie potrzebujesz nazw istniejących zasobów, wypisz je poleceniem `az resource list -g rg-zadanie-mcp -o table`.
+
+### 2. Grupa zasobów i Storage
+
+```bash
+az group create -n $RG -l $LOCATION --tags projekt=zadanie-mcp
+```
+
+```bash
+az storage account create -n $STORAGE -g $RG -l $LOCATION --kind StorageV2 --sku Standard_LRS --access-tier Hot --https-only true --min-tls-version TLS1_2 --allow-blob-public-access false --allow-shared-key-access false
+```
+
+```bash
+az storage container-rm create --storage-account $STORAGE -g $RG -n notes --public-access off
+```
+
+Dostęp kluczem konta jest wyłączony: do notatek można się dostać tylko tożsamością z nadaną rolą.
+
+### 3. Aplikacja
+
+```bash
+az appservice plan create -n $PLAN -g $RG -l $APP_LOCATION --is-linux --sku F1
+```
+
+```bash
+az webapp create -n $APP -g $RG -p $PLAN --runtime "PYTHON:3.12" --https-only true
+```
+
+```bash
+az webapp config set -n $APP -g $RG --ftps-state Disabled --min-tls-version 1.2 --startup-file "python server.py" --generic-configurations '{"healthCheckPath":"/health"}'
+```
+
+Ustawienia aplikacji z tokenem z `.env` (`-o none` sprawia, że token nie pojawia się w terminalu):
+
+```bash
+az webapp config appsettings set -n $APP -g $RG -o none --settings WEBSITES_PORT=8000 SCM_DO_BUILD_DURING_DEPLOYMENT=true AZURE_STORAGE_ACCOUNT_URL=https://$STORAGE.blob.core.windows.net "MCP_AUTH_TOKEN=$(grep '^MCP_AUTH_TOKEN=' .env | cut -d= -f2-)"
+```
+
+### 4. Dostęp aplikacji do notatek
+
+Aplikacja dostaje własną tożsamość i prawo zapisu tylko w kontenerze `notes`:
+
+```bash
+PRINCIPAL_ID=$(az webapp identity assign -n $APP -g $RG --query principalId -o tsv)
+```
+
+```bash
+az role assignment create --assignee-object-id $PRINCIPAL_ID --assignee-principal-type ServicePrincipal --role "Storage Blob Data Contributor" --scope "$(az storage account show -n $STORAGE -g $RG --query id -o tsv)/blobServices/default/containers/notes"
+```
+
+### 5. Sprawdzenie
+
+Ustawienia aplikacji, z ukrytą wartością tokenu:
+
+```bash
+az webapp config appsettings list -n $APP -g $RG --query "[].{nazwa:name, wartosc: (name=='MCP_AUTH_TOKEN' && '***') || value}" -o table
+```
+
+Uprawnienia do kontenera `notes`:
+
+```bash
+az role assignment list --scope "$(az storage account show -n $STORAGE -g $RG --query id -o tsv)/blobServices/default/containers/notes" -o table
+```
+
+Adres aplikacji to `https://$APP.azurewebsites.net`. Kod trafia tam przez pipeline GitHub Actions (następna sekcja). Plan F1 usypia aplikację po ok. 20 minutach bez ruchu, więc pierwsze żądanie po przerwie może trwać kilkadziesiąt sekund.
+
+### 6. Pipeline GitHub Actions
+
+Plik [`.github/workflows/deploy-mcp.yml`](.github/workflows/deploy-mcp.yml) wdraża serwer na App Service:
+
+- uruchamia się po pushu do `main`, który zmienia `mcp-server/` lub sam plik pipeline'u, albo ręcznie przyciskiem **Run workflow** w zakładce **Actions**,
+- uruchamia testy serwera, a gdy nie przejdą, niczego nie wdraża,
+- loguje się do Azure przez OIDC, więc w GitHubie nie ma żadnego hasła do Azure,
+- wysyła na Azure `server.py` i `requirements.txt`, a Azure sam instaluje biblioteki,
+- sprawdza, że `/health` odpowiada `200`, a `/mcp` bez tokenu `401`. Inaczej kończy się błędem.
+
+Pipeline loguje się jako tożsamość, której Azure ufa tylko dla gałęzi `main` tego repozytorium i która może tylko wdrażać tę jedną aplikację:
+
+```bash
+GH_ID=$(az identity create -n id-zadanie-github -g $RG -l $LOCATION --tags projekt=zadanie-mcp --query principalId -o tsv)
+```
+
+```bash
+az identity federated-credential create --identity-name id-zadanie-github -g $RG -n github-main --issuer https://token.actions.githubusercontent.com --subject repo:Uciok/Zadanie:ref:refs/heads/main --audiences api://AzureADTokenExchange
+```
+
+```bash
+az role assignment create --assignee-object-id $GH_ID --assignee-principal-type ServicePrincipal --role "Website Contributor" --scope "$(az webapp show -n $APP -g $RG --query id -o tsv)"
+```
+
+W repozytorium we własnym GitHubie zamień `Uciok/Zadanie` na swoje. Identyfikatory zapisz jako zmienne repozytorium. To nie są sekrety: bez zaufania ustawionego wyżej nic nie pozwalają zrobić.
+
+```bash
+gh variable set AZURE_CLIENT_ID --body "$(az identity show -n id-zadanie-github -g $RG --query clientId -o tsv)"
+```
+
+```bash
+gh variable set AZURE_TENANT_ID --body "$(az account show --query tenantId -o tsv)"
+```
+
+```bash
+gh variable set AZURE_SUBSCRIPTION_ID --body "$(az account show --query id -o tsv)"
+```
+
+```bash
+gh variable set AZURE_WEBAPP_NAME --body "$APP"
+```
+
+Przebieg ostatniego uruchomienia:
+
+```bash
+gh run watch
+```
+
+### Usunięcie wszystkiego
+
+```bash
+az group delete --name rg-zadanie-mcp
+```
+
+Usuwa wszystkie zasoby razem z notatkami, nieodwracalnie.
+
 ## Struktura projektu
 
 ```
 .
 ├── .env                   # klucze (nie publikować)
 ├── .env.example           # wzór pliku .env
+├── .github/workflows/
+│   └── deploy-mcp.yml     # pipeline wdrożenia na Azure
 ├── .gitignore
 ├── docker-compose.yml     # OpenWebUI, LiteLLM, serwer MCP
 ├── litellm/

@@ -38,7 +38,7 @@ Serwer czyta port ze zmiennej `PORT`, domyślnie 8000. Na App Service ustawiamy 
 Projekt ma działać na darmowym planie. F1 ma limit 60 minut procesora dziennie i usypia aplikację po ok. 20 minutach bezczynności, więc pierwsze żądanie po przerwie może trwać kilkadziesiąt sekund. Akceptujemy to dłuższe czekanie. Notatki są w blobie, więc uśpienie ich nie kasuje.
 
 - Alternatywa: Basic (B1) z opcją Always On, ok. 13 USD miesięcznie. Odrzucona, bo jest płatna.
-- Jeśli F1 nie jest dostępny w regionie, zmieniamy region, a nie plan.
+- Jeśli F1 nie jest dostępny w regionie, zmieniamy region, a nie plan. Tak się stało: subskrypcja Free Trial ma limit 0 planów F1 w `polandcentral`, `northeurope` i `germanywestcentral`, a `westeurope` jest dla niej zablokowany. Plan App Service i Web App działają w `swedencentral`, a grupa zasobów i Storage zostają w `polandcentral`. Oba regiony są w UE; opóźnienie między nimi (kilkadziesiąt ms na odczyt lub zapis notatki) i opłata za przesył kilku KB są pomijalne.
 
 ### 4. Magazyn notatek: jeden blob JSON z kontrolą ETag
 Storage Account `StorageV2`, `Standard_LRS`, kontener `notes` bez publicznego dostępu, blob `notes.json`. Format danych taki sam jak dziś, więc kod narzędzi się nie zmienia, zmienia się tylko odczyt i zapis.
@@ -61,6 +61,7 @@ Błędy magazynu: narzędzia zamieniają błędy Azure, dysku i uszkodzonego JSO
 Web App dostaje tożsamość systemową (*system-assigned managed identity*) i rolę **Storage Blob Data Contributor** tylko na kontenerze `notes`. Kod łączy się przez `DefaultAzureCredential` z biblioteki `azure-identity`. Żaden klucz Storage nie trafia do ustawień aplikacji.
 
 - Alternatywa: connection string z kluczem konta w ustawieniach aplikacji. Prostsza, ale klucz daje pełny dostęp do całego konta Storage. Zostaje jako wariant awaryjny, gdy nie możesz nadawać ról.
+- Ponieważ masz rolę Owner, wariant awaryjny nie jest potrzebny, więc na koncie Storage wyłączamy dostęp kluczem (`allowSharedKeyAccess=false`). Wtedy nawet wyciek klucza konta nic nie daje: do danych da się dostać tylko tożsamością z rolą. Kontener tworzymy przez API zarządzania (`az storage container-rm`), które nie wymaga klucza ani roli do danych.
 
 ### 6. Token dla serwera MCP: własny mały weryfikator na bazie `TokenVerifier` z FastMCP
 FastMCP 4.2.6 ma gotowy `StaticTokenVerifier`, ale jego dokumentacja opisuje go jako narzędzie do testów, a token porównuje zwykłym wyszukaniem w słowniku. Dlatego `SharedTokenVerifier` dziedziczy po `TokenVerifier` i porównuje token z `MCP_AUTH_TOKEN` funkcją `hmac.compare_digest` (w stałym czasie). Weryfikator trafia do `FastMCP(auth=...)`. Bez zmiennej serwer działa bez uwierzytelnienia, ale tylko lokalnie: gdy jest ustawiona zmienna `WEBSITE_SITE_NAME` (ustawia ją Azure App Service), a tokenu brak, serwer kończy działanie z błędem zamiast startować bez zabezpieczenia.
@@ -81,7 +82,7 @@ Identyfikatory (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`) z
 ### 8. Pipeline
 Plik `.github/workflows/deploy-mcp.yml`:
 - uruchamia się na `push` do `main` ze zmianą w `mcp-server/**` lub w samym pliku pipeline'u oraz na `workflow_dispatch`,
-- instaluje zależności i sprawdza, czy `server.py` się importuje (szybki test przed wdrożeniem),
+- instaluje zależności i uruchamia testy z `test_notes.py` (zamiast samego testu importu; trwają ok. sekundy), a na Azure wysyła tylko `server.py` i `requirements.txt`,
 - loguje się do Azure (OIDC) i wdraża folder `mcp-server/` akcją `azure/webapps-deploy@v3`,
 - sprawdza `curl`em, że `/health` zwraca `200` (z ponowieniami, bo start trwa), a `/mcp` bez tokenu zwraca `401`,
 - ma `concurrency`, żeby dwa wdrożenia nie szły jednocześnie.
@@ -96,7 +97,7 @@ Usługa `mcp-server` w `docker-compose.yml` zostaje do testów lokalnych, ale w 
 - [Brak uprawnień do nadawania ról w subskrypcji] → wariant awaryjny: connection string dla Storage i publish profile dla GitHuba. Sprawdzamy uprawnienia na początku, zanim cokolwiek utworzymy.
 - [F1 usypia aplikację, pierwsze żądanie trwa długo] → akceptujemy dłuższe czekanie. Pipeline ma ponowienia przy sprawdzaniu `/health`. Jeśli LiteLLM lub OpenWebUI przerwą połączenie przed wybudzeniem, wydłużamy ich limit czasu albo wysyłamy wcześniej żądanie do `/health`, żeby obudzić aplikację.
 - [Limit 60 minut procesora dziennie na F1] → przy kilku testach dziennie nie powinien zostać przekroczony. Gdy zostanie, aplikacja zwraca `403` do końca dnia.
-- [Region niedostępny dla subskrypcji studenckiej] → zaczynamy od `polandcentral`, w razie odmowy `westeurope`.
+- [Region niedostępny dla subskrypcji Free Trial] → sprawdzamy kolejne regiony europejskie; App Service wylądował w `swedencentral`.
 - [Token wycieknie] → zmieniamy wartość w ustawieniach aplikacji i w `.env`, restartujemy aplikację i LiteLLM.
 - [Konflikt zapisów przy dużym ruchu] → po 10 nieudanych próbach narzędzie zwraca błąd. Przy jednym użytkowniku to praktycznie nie wystąpi.
 - [Obraz LiteLLM bez przypiętej wersji zmieni format konfiguracji MCP] → sprawdzamy listę narzędzi po każdej aktualizacji obrazu (już opisane w README).

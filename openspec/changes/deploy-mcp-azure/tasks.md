@@ -18,18 +18,18 @@
 
 ## 3. Zasoby w Azure
 
-- [ ] 3.1 Utworzyć grupę zasobów `rg-zadanie-mcp` w `polandcentral` (lub `westeurope`); sprawdzić `az group show`
-- [ ] 3.2 Utworzyć Storage Account (StorageV2, Standard_LRS, bez publicznego dostępu do blobów, TLS 1.2) i kontener `notes`; sprawdzić `az storage container show`
-- [ ] 3.3 Utworzyć App Service Plan (Linux, F1) i Web App z Pythonem 3.12, HTTPS only; sprawdzić, że adres `https://<aplikacja>.azurewebsites.net` odpowiada
-- [ ] 3.4 Ustawić polecenie startowe `python server.py` i ustawienia aplikacji (`WEBSITES_PORT`, `SCM_DO_BUILD_DURING_DEPLOYMENT`, `AZURE_STORAGE_ACCOUNT_URL`, `MCP_AUTH_TOKEN`) oraz Health check na `/health`; sprawdzić `az webapp config appsettings list` (bez wypisywania wartości tokenu)
-- [ ] 3.5 Włączyć tożsamość systemową Web App i nadać jej rolę Storage Blob Data Contributor na kontenerze `notes` (albo w wariancie awaryjnym ustawić connection string); sprawdzić `az role assignment list --scope <kontener>`
-- [ ] 3.6 Zapisać użyte polecenia `az` w README w sekcji o Azure; sprawdzić, że da się je wykonać po kolei z podstawionymi nazwami
+- [x] 3.1 Utworzyć grupę zasobów `rg-zadanie-mcp` w `polandcentral` (lub `westeurope`); sprawdzić `az group show`
+- [x] 3.2 Utworzyć Storage Account (StorageV2, Standard_LRS, bez publicznego dostępu do blobów, TLS 1.2) i kontener `notes`; sprawdzić `az storage container-rm show`
+- [x] 3.3 Utworzyć App Service Plan (Linux, F1) i Web App z Pythonem 3.12, HTTPS only; sprawdzić, że adres `https://<aplikacja>.azurewebsites.net` odpowiada
+- [x] 3.4 Ustawić polecenie startowe `python server.py` i ustawienia aplikacji (`WEBSITES_PORT`, `SCM_DO_BUILD_DURING_DEPLOYMENT`, `AZURE_STORAGE_ACCOUNT_URL`, `MCP_AUTH_TOKEN`) oraz Health check na `/health`; sprawdzić `az webapp config appsettings list` (bez wypisywania wartości tokenu)
+- [x] 3.5 Włączyć tożsamość systemową Web App i nadać jej rolę Storage Blob Data Contributor na kontenerze `notes` (albo w wariancie awaryjnym ustawić connection string); sprawdzić `az role assignment list --scope <kontener>`
+- [x] 3.6 Zapisać użyte polecenia `az` w README w sekcji o Azure; sprawdzić, że da się je wykonać po kolei z podstawionymi nazwami
 
 ## 4. Pipeline GitHub Actions
 
-- [ ] 4.1 Utworzyć tożsamość `id-zadanie-github` z poświadczeniem federacyjnym dla `repo:Uciok/Zadanie:ref:refs/heads/main` i rolą Website Contributor na Web App (albo w wariancie awaryjnym publish profile w sekrecie); sprawdzić `az identity federated-credential list`
-- [ ] 4.2 Ustawić zmienne repozytorium `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_WEBAPP_NAME` (`gh variable set`); sprawdzić `gh variable list`
-- [ ] 4.3 Napisać `.github/workflows/deploy-mcp.yml` (wyzwalacze, test importu, logowanie OIDC, wdrożenie, sprawdzenie `/health` i 401, `concurrency`); sprawdzić składnię i opisać pipeline w README
+- [x] 4.1 Utworzyć tożsamość `id-zadanie-github` z poświadczeniem federacyjnym dla `repo:Uciok/Zadanie:ref:refs/heads/main` i rolą Website Contributor na Web App (albo w wariancie awaryjnym publish profile w sekrecie); sprawdzić `az identity federated-credential list`
+- [x] 4.2 Ustawić zmienne repozytorium `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_WEBAPP_NAME` (`gh variable set`); sprawdzić `gh variable list`
+- [x] 4.3 Napisać `.github/workflows/deploy-mcp.yml` (wyzwalacze, test importu, logowanie OIDC, wdrożenie, sprawdzenie `/health` i 401, `concurrency`); sprawdzić składnię i opisać pipeline w README
 - [ ] 4.4 Wypchnąć zmiany na `main` i sprawdzić, że pipeline kończy się sukcesem (`gh run watch`), a `/health` na Azure zwraca 200
 - [ ] 4.5 Sprawdzić, że commit zmieniający tylko `README.md` nie uruchamia wdrożenia, a **Run workflow** uruchamia je ręcznie
 

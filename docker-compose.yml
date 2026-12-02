@@ -1,5 +1,8 @@
 services:
+  # Lokalna kopia serwera MCP do testów; domyślnie używany jest serwer na Azure.
+  # Uruchamia się tylko z: docker compose --profile local up -d
   mcp-server:
+    profiles: ["local"]
     build: ./mcp-server
     container_name: mcp-server
     environment:
@@ -22,13 +25,11 @@ services:
       - "127.0.0.1:4000:4000"
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:?Brak MCP_AUTH_TOKEN w .env}
     volumes:
       - ./litellm/config.yaml:/app/config.yaml:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    depends_on:
-      mcp-server:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness', timeout=4)"]
       interval: 10s

@@ -7,8 +7,11 @@ model_list:
 
 mcp_servers:
   moje_narzedzia:
-    url: http://mcp-server:8000/mcp
+    # Serwer MCP na Azure App Service; token jest w .env, nie w tym pliku.
+    url: https://zadanie-mcp-g1ghde.azurewebsites.net/mcp
     transport: http
+    auth_type: bearer_token
+    auth_value: os.environ/MCP_AUTH_TOKEN
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

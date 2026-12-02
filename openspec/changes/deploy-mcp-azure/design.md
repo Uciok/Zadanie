@@ -114,5 +114,5 @@ Wycofanie: przywrócić w `litellm/config.yaml` adres `http://mcp-server:8000/mc
 
 ## Otwarte pytania
 
-- Dokładne nazwy pól tokenu w `mcp_servers` w LiteLLM 1.111.x: do sprawdzenia w dokumentacji przy zadaniu 6.
+- Nazwy pól tokenu w `mcp_servers` w LiteLLM 1.111.1 (sprawdzone w kodzie z obrazu): `auth_type: bearer_token` i `auth_value: os.environ/MCP_AUTH_TOKEN`; LiteLLM zamienia `os.environ/...` na wartość zmiennej przy wczytywaniu konfiguracji.
 - Czy LiteLLM lub OpenWebUI nie przekroczą czasu oczekiwania przy wybudzaniu aplikacji na F1: do sprawdzenia w teście końcowym, ewentualnie wydłużymy limit czasu.

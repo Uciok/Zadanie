@@ -31,20 +31,20 @@
 - [x] 4.2 Ustawić zmienne repozytorium `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_WEBAPP_NAME` (`gh variable set`); sprawdzić `gh variable list`
 - [x] 4.3 Napisać `.github/workflows/deploy-mcp.yml` (wyzwalacze, test importu, logowanie OIDC, wdrożenie, sprawdzenie `/health` i 401, `concurrency`); sprawdzić składnię i opisać pipeline w README
 - [x] 4.4 Wypchnąć zmiany na `main` i sprawdzić, że pipeline kończy się sukcesem (`gh run watch`), a `/health` na Azure zwraca 200
-- [ ] 4.5 Sprawdzić, że commit zmieniający tylko `README.md` nie uruchamia wdrożenia, a **Run workflow** uruchamia je ręcznie
+- [x] 4.5 Sprawdzić, że commit zmieniający tylko `README.md` nie uruchamia wdrożenia, a **Run workflow** uruchamia je ręcznie
 
 ## 5. Notatki na Azure
 
-- [ ] 5.1 Wywołać `add_note` i `list_notes` na serwerze w Azure (z tokenem) i sprawdzić, że blob `notes/notes.json` zawiera notatkę (`az storage blob download --auth-mode login`)
-- [ ] 5.2 Zrestartować Web App i sprawdzić, że `list_notes` zwraca te same notatki
-- [ ] 5.3 Wysłać kilka równoczesnych `add_note` do serwera w Azure i sprawdzić, że w blobie są wszystkie notatki z różnymi numerami
+- [x] 5.1 Wywołać `add_note` i `list_notes` na serwerze w Azure (z tokenem) i sprawdzić, że blob `notes/notes.json` zawiera notatkę (`az storage blob download --auth-mode login`)
+- [x] 5.2 Zrestartować Web App i sprawdzić, że `list_notes` zwraca te same notatki
+- [x] 5.3 Wysłać kilka równoczesnych `add_note` do serwera w Azure i sprawdzić, że w blobie są wszystkie notatki z różnymi numerami
 
 ## 6. LiteLLM i OpenWebUI
 
-- [ ] 6.1 Sprawdzić w dokumentacji LiteLLM nazwy pól tokenu w `mcp_servers` i ustawić w `litellm/config.yaml` adres serwera na Azure z tokenem z `.env`; sprawdzić, że `/mcp-rest/tools/list` w LiteLLM zwraca 3 narzędzia
-- [ ] 6.2 Przenieść lokalną usługę `mcp-server` do profilu `local` i usunąć zależność LiteLLM od niej; sprawdzić, że `docker compose up -d` uruchamia tylko LiteLLM i OpenWebUI
-- [ ] 6.3 Przetestować w OpenWebUI pytania o godzinę, zapis i odczyt notatek; sprawdzić, że nowa notatka jest w blobie na Azure, a w logach App Service są żądania `POST /mcp`
-- [ ] 6.4 Zaktualizować README (schemat architektury, uruchomienie, rozwiązywanie problemów, usuwanie zasobów Azure) i sprawdzić, że opisane polecenia działają
+- [x] 6.1 Sprawdzić w dokumentacji LiteLLM nazwy pól tokenu w `mcp_servers` i ustawić w `litellm/config.yaml` adres serwera na Azure z tokenem z `.env`; sprawdzić, że `/mcp-rest/tools/list` w LiteLLM zwraca 3 narzędzia
+- [x] 6.2 Przenieść lokalną usługę `mcp-server` do profilu `local` i usunąć zależność LiteLLM od niej; sprawdzić, że `docker compose up -d` uruchamia tylko LiteLLM i OpenWebUI
+- [x] 6.3 Przetestować w OpenWebUI pytania o godzinę, zapis i odczyt notatek; sprawdzić, że nowa notatka jest w blobie na Azure, a w logach App Service są żądania `POST /mcp`
+- [x] 6.4 Zaktualizować README (schemat architektury, uruchomienie, rozwiązywanie problemów, usuwanie zasobów Azure) i sprawdzić, że opisane polecenia działają
 
 ## Workflow follow-up
 

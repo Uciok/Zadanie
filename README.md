@@ -1,6 +1,6 @@
-# Lokalny czat AI z własnymi narzędziami MCP
+# Czat AI z lokalnym modelem i własnymi narzędziami MCP na Azure
 
-Lokalny model z Ollamy dostępny w OpenWebUI przez LiteLLM, z własnym serwerem FastMCP.
+Lokalny model z Ollamy dostępny w OpenWebUI przez LiteLLM. Narzędzia daje własny serwer FastMCP, który działa w Azure App Service i zapisuje notatki w Azure Blob Storage.
 
 ```
 Przeglądarka
@@ -10,18 +10,21 @@ OpenWebUI :3000  (Docker)
     │  modele: /v1    narzędzia: /mcp
     ▼
 LiteLLM :4000  (Docker)
-    ├──► Ollama :11434      (bezpośrednio na komputerze)
-    └──► FastMCP :8000/mcp  (Docker, bez portu na zewnątrz)
+    ├──► Ollama :11434  (bezpośrednio na komputerze)
+    └──► https://<aplikacja>.azurewebsites.net/mcp  (Azure App Service, token Bearer)
+              │  tożsamość zarządzana
+              ▼
+         Azure Blob Storage: notes/notes.json
 ```
 
-OpenWebUI łączy się wyłącznie z LiteLLM. Ollama działa poza Dockerem, bo kontenery na macOS nie mają dostępu do GPU.
+OpenWebUI łączy się wyłącznie z LiteLLM. Ollama działa poza Dockerem, bo kontenery na macOS nie mają dostępu do GPU. Kod serwera MCP trafia na Azure przez pipeline GitHub Actions po każdej zmianie w `mcp-server/`.
 
 ## Narzędzia MCP
 
 | Narzędzie | Działanie |
 |---|---|
 | `current_time` | Zwraca datę i godzinę (domyślnie `Europe/Warsaw`) |
-| `add_note` | Zapisuje notatkę |
+| `add_note` | Zapisuje notatkę w blobie na Azure |
 | `list_notes` | Zwraca zapisane notatki |
 
 ## Wymagania
@@ -31,6 +34,7 @@ OpenWebUI łączy się wyłącznie z LiteLLM. Ollama działa poza Dockerem, bo k
 - [Ollama](https://ollama.com/download)
 - ok. 15 GB wolnego miejsca (szacunek: model i obrazy)
 - wolne porty 3000 i 4000
+- dostęp do internetu i działający serwer MCP na Azure (zasoby tworzy sekcja [Azure: zasoby dla serwera MCP](#azure-zasoby-dla-serwera-mcp))
 
 Sprawdzone wersje: Ollama 0.40.19, LiteLLM 1.111.1, OpenWebUI 0.13.5, FastMCP 4.2.6.
 
@@ -60,21 +64,27 @@ grep -q '^MCP_AUTH_TOKEN=' .env || printf 'MCP_AUTH_TOKEN=%s\n' "$(openssl rand 
 
 Możesz też skopiować `.env.example` do `.env` i uzupełnić wszystkie wartości ręcznie.
 
+`MCP_AUTH_TOKEN` musi mieć tę samą wartość co ustawienie aplikacji na Azure (sekcja Azure, krok 3). Gdy zmienisz go w jednym miejscu, zmień też w drugim.
+
 Nie publikuj pliku `.env`. W repozytorium pomija go `.gitignore`.
 
-### 3. Kontenery
+### 3. Adres serwera MCP
+
+W [`litellm/config.yaml`](litellm/config.yaml) pole `url` wskazuje aplikację na Azure. Przy własnych zasobach wpisz tam adres swojej aplikacji (`https://<aplikacja>.azurewebsites.net/mcp`). Token LiteLLM bierze z `.env` przez `auth_value: os.environ/MCP_AUTH_TOKEN`.
+
+### 4. Kontenery
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
 
 ```bash
 docker compose ps
 ```
 
-Poczekaj, aż `mcp-server`, `litellm` i `open-webui` będą `healthy`. Pierwszy start może potrwać kilka minut.
+Poczekaj, aż `litellm` i `open-webui` będą `healthy`. Pierwszy start może potrwać kilka minut. Bez `MCP_AUTH_TOKEN` w `.env` Compose zatrzyma się z komunikatem `Brak MCP_AUTH_TOKEN w .env`.
 
-### 4. Sprawdzenie LiteLLM
+### 5. Sprawdzenie LiteLLM
 
 Lista modeli, powinien być `qwen2.5`:
 
@@ -82,11 +92,13 @@ Lista modeli, powinien być `qwen2.5`:
 source .env && curl http://localhost:4000/v1/models -H "Authorization: Bearer $LITELLM_MASTER_KEY"
 ```
 
-Lista narzędzi, powinny być trzy:
+Lista narzędzi, powinny być trzy, a `server_outcomes` powinno mieć status `ok`:
 
 ```bash
 source .env && curl http://localhost:4000/mcp-rest/tools/list -H "Authorization: Bearer $LITELLM_MASTER_KEY"
 ```
+
+Darmowy plan F1 usypia aplikację po ok. 20 minutach bez ruchu, więc pierwsze żądanie po przerwie może trwać kilkadziesiąt sekund.
 
 ## Konfiguracja OpenWebUI
 
@@ -110,7 +122,7 @@ Te ustawienia są zapisane w wolumenie Dockera, a nie w plikach projektu. Trzeba
    | URL | `http://litellm:4000/mcp` |
    | Auth | **Bearer** i klucz ze schowka |
 
-   Kliknij **Verify Connection**, potem **Save**.
+   Kliknij **Verify Connection**, potem **Save**. OpenWebUI łączy się z LiteLLM, a nie bezpośrednio z Azure, więc nie potrzebuje tokenu MCP.
 
 4. W **Admin Settings → Models → qwen2.5**:
    - w **Tools** zaznacz `Moje narzędzia`,
@@ -131,16 +143,16 @@ W czacie z modelem `qwen2.5` sprawdź pod **+**, czy `Moje narzędzia` są włą
 
 W czacie narzędzia mają prefiksy, np. `mcp_moje_narzedzia-current_time`.
 
-Model może napisać, że zapisał notatkę, choć nie wywołał narzędzia, dlatego sprawdź plik (powstaje przy pierwszej notatce):
+Model może napisać, że zapisał notatkę, choć nie wywołał narzędzia, dlatego sprawdź blob na Azure. Odczyt wymaga roli do danych (sekcja Azure, krok 5) i nazwy konta Storage (`az storage account list -g rg-zadanie-mcp --query '[].name' -o tsv`):
 
 ```bash
-docker exec mcp-server cat /data/notes.json
+az storage blob download --account-name <konto> -c notes -n notes.json --auth-mode login
 ```
 
-oraz ruch do serwera MCP:
+oraz ruch do serwera MCP. Polecenie pokazuje logi aplikacji na żywo, zatrzymasz je **Ctrl + C**. Szukaj linii `"POST /mcp HTTP/1.1" 200 OK`:
 
 ```bash
-docker logs --since 5m mcp-server 2>&1 | grep POST
+az webapp log tail -n <aplikacja> -g rg-zadanie-mcp
 ```
 
 ## Zatrzymanie i ponowne uruchomienie
@@ -153,14 +165,38 @@ docker compose stop
 docker compose up -d
 ```
 
-> `docker compose down -v` trwale usuwa konto, czaty, ustawienia OpenWebUI i notatki.
+> `docker compose down -v` trwale usuwa konto, czaty i ustawienia OpenWebUI. Notatki na Azure zostają.
 
 Po zmianach w plikach:
 
-| Zmiana | Polecenie |
+| Zmiana | Co zrobić |
 |---|---|
-| `mcp-server/server.py` | `docker compose up -d --build mcp-server` |
+| `mcp-server/` | commit i push do `main`, pipeline wdroży serwer na Azure (zakładka **Actions**) |
 | `litellm/config.yaml` | `docker compose restart litellm` |
+| `MCP_AUTH_TOKEN` w `.env` | ustaw tę samą wartość na Azure (sekcja Azure, krok 3), potem `docker compose up -d --force-recreate litellm` |
+
+## Lokalny serwer MCP zamiast Azure
+
+Do testów bez internetu serwer MCP może działać w Dockerze, z notatkami w wolumenie `mcp-data`. Jest w profilu `local`, więc zwykłe `docker compose up -d` go pomija.
+
+1. W `litellm/config.yaml` zmień `url` na `http://mcp-server:8000/mcp`. Lokalny serwer nie wymaga tokenu, więc pola `auth_type` i `auth_value` mogą zostać.
+2. Uruchom serwer i zrestartuj LiteLLM:
+
+   ```bash
+   docker compose --profile local up -d --build mcp-server
+   ```
+
+   ```bash
+   docker compose restart litellm
+   ```
+
+3. Notatki lokalne:
+
+   ```bash
+   docker exec mcp-server cat /data/notes.json
+   ```
+
+Powrót do Azure: przywróć adres aplikacji w `config.yaml`, zrestartuj LiteLLM i zatrzymaj serwer poleceniem `docker compose --profile local stop mcp-server`.
 
 ## Rozwiązywanie problemów
 
@@ -172,7 +208,12 @@ Po zmianach w plikach:
 | Brak modelu w OpenWebUI | Sprawdź adres i klucz w **Connections**; po pierwszym starcie są zapisane w bazie i zmiana w Compose może ich nie zaktualizować |
 | Model zmyśla godzinę | Sprawdź, czy połączenie ma typ MCP, a narzędzia są włączone w czacie |
 | `Tool server data not found for mcp` w logach OpenWebUI | Czat używa starego ID narzędzia: odśwież stronę, zacznij nowy czat i włącz narzędzia ponownie |
-| Pusta lista narzędzi | Sprawdź `docker compose logs mcp-server`, potem `docker compose restart litellm` |
+| Pusta lista narzędzi lub błąd w `server_outcomes` | Sprawdź, czy serwer żyje: `curl https://<aplikacja>.azurewebsites.net/health` (powinno być `{"status":"ok"}`), potem `docker compose restart litellm` |
+| `401` od serwera MCP w `docker compose logs litellm` | `MCP_AUTH_TOKEN` w `.env` różni się od ustawienia na Azure: ustaw tę samą wartość w obu miejscach |
+| Pierwsza odpowiedź z narzędziem trwa długo | Aplikacja na F1 była uśpiona; kolejne odpowiedzi są szybkie |
+| `403` i strona „Site Disabled” | Wyczerpany dzienny limit 60 minut procesora na F1; aplikacja wróci następnego dnia |
+| Serwer na Azure nie wstaje | Logi startu: `az webapp log tail -n <aplikacja> -g rg-zadanie-mcp`; bez `MCP_AUTH_TOKEN` w ustawieniach aplikacji serwer celowo się nie uruchamia |
+| `Brak MCP_AUTH_TOKEN w .env` przy `docker compose up` | Dopisz token do `.env` (Uruchomienie, krok 2) |
 
 ## Serwer MCP: ustawienia i testy
 
@@ -276,6 +317,12 @@ Ustawienia aplikacji, z ukrytą wartością tokenu:
 az webapp config appsettings list -n $APP -g $RG --query "[].{nazwa:name, wartosc: (name=='MCP_AUTH_TOKEN' && '***') || value}" -o table
 ```
 
+Żeby samemu czytać notatki z terminala, nadaj swojemu kontu rolę tylko do odczytu na kontenerze `notes` (rola Owner nie daje dostępu do danych w blobach):
+
+```bash
+az role assignment create --assignee-object-id "$(az ad signed-in-user show --query id -o tsv)" --assignee-principal-type User --role "Storage Blob Data Reader" --scope "$(az storage account show -n $STORAGE -g $RG --query id -o tsv)/blobServices/default/containers/notes"
+```
+
 Uprawnienia do kontenera `notes`:
 
 ```bash
@@ -344,7 +391,13 @@ gh run watch
 az group delete --name rg-zadanie-mcp
 ```
 
-Usuwa wszystkie zasoby razem z notatkami, nieodwracalnie.
+Usuwa wszystkie zasoby razem z notatkami, nieodwracalnie: Storage, aplikację, plan, tożsamość GitHuba i nadane role. Polecenie pyta o potwierdzenie i trwa kilka minut. Sprawdzenie, że grupa zniknęła (wynik `false`):
+
+```bash
+az group exists --name rg-zadanie-mcp
+```
+
+Zmienne w GitHubie zostają. Pipeline nie zaloguje się już do Azure, a zmienne usuniesz poleceniem `gh variable delete <NAZWA>` albo w **Settings → Secrets and variables → Actions**. Po usunięciu zasobów przełącz LiteLLM na [lokalny serwer MCP](#lokalny-serwer-mcp-zamiast-azure).
 
 ## Struktura projektu
 
@@ -355,11 +408,11 @@ Usuwa wszystkie zasoby razem z notatkami, nieodwracalnie.
 ├── .github/workflows/
 │   └── deploy-mcp.yml     # pipeline wdrożenia na Azure
 ├── .gitignore
-├── docker-compose.yml     # OpenWebUI, LiteLLM, serwer MCP
+├── docker-compose.yml     # OpenWebUI, LiteLLM, lokalny serwer MCP (profil local)
 ├── litellm/
-│   └── config.yaml        # model i serwer MCP
+│   └── config.yaml        # model i adres serwera MCP na Azure
 ├── mcp-server/
-│   ├── Dockerfile
+│   ├── Dockerfile         # tylko do uruchomienia lokalnego
 │   ├── requirements.txt   # biblioteki (Docker i Azure)
 │   ├── server.py          # narzędzia FastMCP
 │   └── test_notes.py      # testy
